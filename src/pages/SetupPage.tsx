@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, Monitor, Play, Plus, Settings, Snowflake, Trash2 } from 'lucide-react';
+import { BookOpen, Check, Monitor, Play, Plus, Settings, Snowflake, Trash2 } from 'lucide-react';
 import { STRINGS } from '../i18n/strings';
 import { ALL_GAME_IDS, useShowStore } from '../store/useShowStore';
 import { getSegmentName } from '../logic/sync';
@@ -34,6 +34,7 @@ export const SetupPage: React.FC = () => {
   const { state, dataset, updateConfig, startShow } = useShowStore();
   const { config } = state;
   const { teams } = config;
+  const [openRulesId, setOpenRulesId] = useState<GameId | null>(null);
 
   const totalQuestions = dataset.games.reduce((acc, g) => acc + countGameItems(g), 0);
 
@@ -356,13 +357,31 @@ export const SetupPage: React.FC = () => {
                       <p className="text-sm text-xmas-ink/75 leading-relaxed font-semibold">
                         {meta.blurb}
                       </p>
+
+                      {openRulesId === id && (
+                        <ul className="mt-3 p-3 bg-xmas-muted border-2 border-xmas-ink list-disc pr-6 space-y-1.5 text-xs font-semibold text-xmas-ink leading-relaxed">
+                          {meta.rules.map((rule, rIdx) => (
+                            <li key={rIdx}>{rule}</li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                   </div>
 
-                  <div className="px-5 py-3.5 border-t-2 border-xmas-ink/15 flex items-center justify-between gap-3 bg-xmas-paper">
-                    <span className="text-xs font-extrabold text-xmas-ink">
-                      <bdi>{itemCount}</bdi> عنصر جاهز
-                    </span>
+                  <div className="px-5 py-3.5 border-t-2 border-xmas-ink/15 flex items-center justify-between gap-2 bg-xmas-paper">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-extrabold text-xmas-ink">
+                        <bdi>{itemCount}</bdi> عنصر
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setOpenRulesId((cur) => (cur === id ? null : id))}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-extrabold border-2 border-xmas-ink bg-white hover:bg-xmas-muted"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 text-xmas-red" />
+                        {openRulesId === id ? 'إخفاء' : 'القواعد'}
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => toggleSegment(id)}

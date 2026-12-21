@@ -1,5 +1,5 @@
-import React from 'react';
-import { Check, Eye, EyeOff, Lock, RotateCcw, SkipForward, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { BookOpen, Check, Eye, EyeOff, Lock, RotateCcw, SkipForward, Sparkles, X } from 'lucide-react';
 import { STRINGS } from '../../i18n/strings';
 import {
   BANK_MAX_QUESTIONS_PER_ROUND,
@@ -23,29 +23,64 @@ import type {
   XOGameData,
 } from '../../types/game';
 
-const SegmentBanner: React.FC<{ id: GameId }> = ({ id }) => (
-  <div className="flex items-center gap-4 border-b-2 border-xmas-ink bg-xmas-paper p-3">
-    <img
-      src={GAME_IMAGES[id]}
-      alt={getSegmentName(id)}
-      className="w-24 h-14 object-cover border-2 border-xmas-ink shrink-0"
-    />
-    <div className="min-w-0">
-      <div className="flex items-center gap-2">
-        <span
-          dir="ltr"
-          className="px-2 py-0.5 bg-xmas-red text-white border-2 border-xmas-ink text-xs font-extrabold"
+const SegmentBanner: React.FC<{ id: GameId }> = ({ id }) => {
+  const [showRules, setShowRules] = useState(false);
+
+  useEffect(() => {
+    setShowRules(false);
+  }, [id]);
+
+  return (
+    <div className="border-b-2 border-xmas-ink bg-xmas-paper">
+      <div className="flex items-center justify-between gap-3 p-3">
+        <div className="flex items-center gap-4 min-w-0">
+          <img
+            src={GAME_IMAGES[id]}
+            alt={getSegmentName(id)}
+            className="w-24 h-14 object-cover border-2 border-xmas-ink shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span
+                dir="ltr"
+                className="px-2 py-0.5 bg-xmas-red text-white border-2 border-xmas-ink text-xs font-extrabold"
+              >
+                {GAME_META[id].number}
+              </span>
+              <span className="text-xs font-bold text-xmas-green">{GAME_META[id].tag}</span>
+            </div>
+            <h2 className="text-lg font-extrabold text-xmas-ink truncate mt-0.5">
+              {getSegmentName(id)}
+            </h2>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowRules((v) => !v)}
+          aria-expanded={showRules}
+          className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-extrabold ${
+            showRules ? 'brutal-btn-red' : 'brutal-btn-white'
+          }`}
         >
-          {GAME_META[id].number}
-        </span>
-        <span className="text-xs font-bold text-xmas-green">{GAME_META[id].tag}</span>
+          <BookOpen className="w-4 h-4" />
+          {showRules ? 'إخفاء القواعد' : 'قواعد اللعبة'}
+        </button>
       </div>
-      <h2 className="text-lg font-extrabold text-xmas-ink truncate mt-0.5">
-        {getSegmentName(id)}
-      </h2>
+
+      {showRules && (
+        <div className="px-5 py-4 bg-xmas-muted border-t-2 border-xmas-ink space-y-2">
+          <div className="text-xs font-extrabold text-xmas-red">قواعد {getSegmentName(id)}:</div>
+          <ul className="list-disc pr-5 space-y-1.5 text-sm font-semibold text-xmas-ink leading-relaxed">
+            {GAME_META[id].rules.map((rule, idx) => (
+              <li key={idx}>{rule}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
-  </div>
-);
+  );
+};
 
 interface TeamPickerProps {
   teams: Team[];
