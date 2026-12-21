@@ -12,7 +12,13 @@ import {
 import { buildPublicScreenPayload } from './sync';
 import seedQuestions from '../data/questions.json';
 import { useShowStore } from '../store/useShowStore';
-import type { QuestionsDataset, TeamId } from '../types/game';
+import type {
+  BankGameData,
+  PasswordGameData,
+  QuestionsDataset,
+  TeamId,
+  WhoAmIGameData,
+} from '../types/game';
 
 describe('bank scoring', () => {
   it('adds +2 to vault per correct answer and allows continuing until question 4', () => {
@@ -116,13 +122,17 @@ describe('screen payload privacy', () => {
     const dataset = seedQuestions as QuestionsDataset;
     const baseState = useShowStore.getState().state;
 
+    const bankData = dataset.games.find((g) => g.id === 'bank') as BankGameData;
+    const whoData = dataset.games.find((g) => g.id === 'whoami') as WhoAmIGameData;
+    const pwData = dataset.games.find((g) => g.id === 'password') as PasswordGameData;
+
     const bankRevealed = {
       ...baseState,
       currentSegment: 'bank' as const,
       bank: { ...baseState.bank, revealed: true },
     };
     const bankJson = JSON.stringify(buildPublicScreenPayload(bankRevealed, dataset));
-    expect(bankJson).not.toContain('هيرودس');
+    expect(bankJson).not.toContain(bankData.rounds[0].questions[0].a);
 
     const whoAmIRevealed = {
       ...baseState,
@@ -130,7 +140,7 @@ describe('screen payload privacy', () => {
       whoami: { ...baseState.whoami, answerRevealed: true },
     };
     const whoAmIJson = JSON.stringify(buildPublicScreenPayload(whoAmIRevealed, dataset));
-    expect(whoAmIJson).not.toContain('يوسف النجار');
+    expect(whoAmIJson).not.toContain(whoData.items[0].answer);
 
     const passwordState = {
       ...baseState,
@@ -138,7 +148,7 @@ describe('screen payload privacy', () => {
     };
     const passwordPayload = buildPublicScreenPayload(passwordState, dataset);
     const passwordViewJson = JSON.stringify(passwordPayload.view);
-    expect(passwordViewJson).not.toContain('مزود');
-    expect(passwordViewJson).not.toContain('تبن');
+    expect(passwordViewJson).not.toContain(pwData.items[0].word);
+    expect(passwordViewJson).not.toContain(pwData.items[0].forbidden[0]);
   });
 });
