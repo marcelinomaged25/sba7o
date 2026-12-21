@@ -176,18 +176,17 @@ export function validateQuestionsDataset(raw: unknown): ValidationResult {
         break;
       }
       case 'bingo': {
-        if (!Array.isArray(game.cards) || game.cards.length < 2) {
-          errors.push(`فقرة «${gameLabel}»: لازم فيها كارتين للفريقين (cards).`);
-        } else {
-          game.cards.forEach((c, cIdx) => {
-            const card = c as Record<string, unknown>;
-            if (!card || !Array.isArray(card.words) || card.words.length !== 9) {
-              errors.push(`فقرة «${gameLabel}» — كارت ${cIdx + 1}: لازم فيه ٩ كلمات بالظبط (words).`);
-            }
-          });
-        }
-        if (!Array.isArray(game.calls) || game.calls.length < 9) {
-          errors.push(`فقرة «${gameLabel}»: قايمة النداءات (calls) لازم فيها ٩ كلمات على الأقل.`);
+        const uniqueCalls = Array.isArray(game.calls)
+          ? Array.from(
+              new Set(
+                game.calls
+                  .filter((c): c is string => isNonEmptyString(c))
+                  .map((c) => c.trim()),
+              ),
+            )
+          : [];
+        if (uniqueCalls.length < 9) {
+          errors.push(`فقرة «${gameLabel}»: قايمة النداءات (calls) لازم فيها ٩ كلمات مختلفة على الأقل.`);
         }
         break;
       }

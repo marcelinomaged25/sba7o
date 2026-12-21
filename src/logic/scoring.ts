@@ -1,4 +1,5 @@
 import type { TeamId } from '../types/game';
+import { nextTeamId } from './teams';
 
 export const BANK_POINTS_PER_QUESTION = 2;
 export const BANK_MAX_QUESTIONS_PER_ROUND = 4;
@@ -9,10 +10,6 @@ export const BINGO_WIN_POINTS = 10;
 export const XO_CELL_POINTS = 2;
 export const XO_LINE_BONUS = 10;
 export const CALL_WIN_POINTS = 10;
-
-export function otherTeam(team: TeamId): TeamId {
-  return team === 'A' ? 'B' : 'A';
-}
 
 /* ==================== BANK ==================== */
 
@@ -117,7 +114,7 @@ export function findXOWinningLine(
 
 export interface XOMoveResult {
   nextOwners: (TeamId | null)[];
-  cellOwner: TeamId;
+  cellOwner: TeamId | null;
   cellPoints: number;
   bonusTeam: TeamId | null;
   bonusPoints: number;
@@ -131,11 +128,12 @@ export function applyXOMove(
   answeringTeam: TeamId,
   isCorrect: boolean,
   bonusAlreadyAwarded: boolean,
+  teamOrder: string[],
 ): XOMoveResult {
   if (cellIndex < 0 || cellIndex > 8 || owners[cellIndex] !== null) {
     return {
       nextOwners: [...owners],
-      cellOwner: answeringTeam,
+      cellOwner: null,
       cellPoints: 0,
       bonusTeam: null,
       bonusPoints: 0,
@@ -144,7 +142,25 @@ export function applyXOMove(
     };
   }
 
-  const cellOwner: TeamId = isCorrect ? answeringTeam : otherTeam(answeringTeam);
+  const nextTurn = nextTeamId(teamOrder, answeringTeam);
+  const cellOwner: TeamId | null = isCorrect
+    ? answeringTeam
+    : teamOrder.length === 2
+      ? nextTurn
+      : null;
+
+  if (cellOwner === null) {
+    return {
+      nextOwners: [...owners],
+      cellOwner: null,
+      cellPoints: 0,
+      bonusTeam: null,
+      bonusPoints: 0,
+      winningLine: null,
+      nextTurn,
+    };
+  }
+
   const nextOwners = [...owners];
   nextOwners[cellIndex] = cellOwner;
 
@@ -162,7 +178,7 @@ export function applyXOMove(
     bonusTeam,
     bonusPoints,
     winningLine,
-    nextTurn: otherTeam(answeringTeam),
+    nextTurn,
   };
 }
 

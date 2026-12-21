@@ -1,9 +1,10 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, Monitor, Play, Settings, Snowflake } from 'lucide-react';
+import { Check, Monitor, Play, Plus, Settings, Snowflake, Trash2 } from 'lucide-react';
 import { STRINGS } from '../i18n/strings';
 import { ALL_GAME_IDS, useShowStore } from '../store/useShowStore';
 import { getSegmentName } from '../logic/sync';
+import { colorForIndex, makeTeamId, MAX_TEAMS, MIN_TEAMS } from '../logic/teams';
 import type { GameData, GameId } from '../types/game';
 import { GAME_IMAGES, GAME_META } from '../assets/gameImages';
 import { BrandMonogram, DotMatrix, MarkerUnderline } from '../components/ChristmasDecor';
@@ -32,8 +33,37 @@ export const SetupPage: React.FC = () => {
   const navigate = useNavigate();
   const { state, dataset, updateConfig, startShow } = useShowStore();
   const { config } = state;
+  const { teams } = config;
 
   const totalQuestions = dataset.games.reduce((acc, g) => acc + countGameItems(g), 0);
+
+  const handleRenameTeam = (id: string, name: string) => {
+    updateConfig({
+      teams: teams.map((t) => (t.id === id ? { ...t, name } : t)),
+    });
+  };
+
+  const handleAddTeam = () => {
+    if (teams.length >= MAX_TEAMS) return;
+    const nextIndex = teams.length;
+    updateConfig({
+      teams: [
+        ...teams,
+        {
+          id: makeTeamId(),
+          name: `فريق ${nextIndex + 1}`,
+          color: colorForIndex(nextIndex),
+        },
+      ],
+    });
+  };
+
+  const handleRemoveTeam = (id: string) => {
+    if (teams.length <= MIN_TEAMS) return;
+    updateConfig({
+      teams: teams.filter((t) => t.id !== id),
+    });
+  };
 
   const toggleSegment = (id: GameId) => {
     const exists = config.enabledSegments.includes(id);
@@ -83,9 +113,9 @@ export const SetupPage: React.FC = () => {
         </div>
       </nav>
 
-      {/* SECTION 1: Hero (Snow Paper #FFFDF9 — yehia.tech 2-column split) */}
+      {/* SECTION 1: Hero */}
       <section className="w-full bg-xmas-paper border-b-2 border-xmas-ink">
-        <div className="max-w-7xl mx-auto px-6 py-12 lg:py-16 grid lg:grid-cols-12 gap-10 items-center">
+        <div className="max-w-7xl mx-auto px-6 py-12 lg:py-16 grid lg:grid-cols-12 gap-10 items-start">
           {/* Right side in RTL: Big Headline + CTA + Stat Bar + Dot Matrix */}
           <div className="lg:col-span-7 space-y-7">
             <div className="inline-flex items-center gap-2.5 text-xs font-extrabold tracking-wide">
@@ -102,8 +132,8 @@ export const SetupPage: React.FC = () => {
             </h1>
 
             <p className="text-base sm:text-lg text-xmas-ink/75 max-w-2xl leading-relaxed font-semibold">
-              نظام عرض حي لقاعة الحفلة على شاشة البروجيكتور بدون إنترنت: فريقين، ٩ فقرات
-              متنوعة عن الميلاد والكتاب المقدس، مؤقت مباشر، وتراجع فوري عن أي نقطة.
+              نظام عرض حي لقاعة الحفلة على شاشة البروجيكتور بدون إنترنت: من ٢ لـ ٨ فرق، ٩ فقرات
+              متنوعة في الكتاب المقدس، مؤقت مباشر، وتراجع فوري عن أي نقطة.
             </p>
 
             <div className="flex flex-wrap items-center gap-4 pt-1">
@@ -145,9 +175,9 @@ export const SetupPage: React.FC = () => {
                 <span className="h-10 w-0.5 bg-xmas-ink/20" />
                 <div>
                   <div dir="ltr" className="text-3xl font-extrabold text-xmas-ink tabular-nums">
-                    100%
+                    {teams.length}
                   </div>
-                  <div className="text-xs font-bold text-xmas-ink/70">أوفلاين بالقاعة</div>
+                  <div className="text-xs font-bold text-xmas-ink/70">فرق مشاركة</div>
                 </div>
               </div>
 
@@ -163,38 +193,55 @@ export const SetupPage: React.FC = () => {
                   <span className="px-2 py-0.5 bg-xmas-red text-white border-2 border-xmas-ink text-xs font-extrabold">
                     إعداد
                   </span>
-                  <h2 className="text-lg font-extrabold">تجهيز الفريقين</h2>
+                  <h2 className="text-lg font-extrabold">تجهيز الفرق</h2>
                 </div>
-                <span className="text-xs font-bold text-xmas-green">جاهز للعرض</span>
+                <span className="text-xs font-extrabold text-xmas-green">
+                  عدد الفرق: <bdi>{teams.length}</bdi> / <bdi>{MAX_TEAMS}</bdi>
+                </span>
               </div>
 
-              <div>
-                <label className="block text-xs font-extrabold text-xmas-red mb-1.5" htmlFor="teamA">
-                  الفريق الأول (الأحمر)
-                </label>
-                <input
-                  id="teamA"
-                  type="text"
-                  value={config.teamAName}
-                  onChange={(e) => updateConfig({ teamAName: e.target.value })}
-                  className="brutal-input w-full px-3.5 py-2.5 text-sm font-bold"
-                />
+              {/* Dynamic Teams List */}
+              <div className="space-y-2.5 max-h-72 overflow-y-auto pl-1">
+                {teams.map((team, idx) => (
+                  <div key={team.id} className="flex items-center gap-2">
+                    <span
+                      className="w-9 h-9 border-2 border-xmas-ink text-white font-extrabold text-sm flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: team.color }}
+                    >
+                      {idx + 1}
+                    </span>
+                    <input
+                      type="text"
+                      value={team.name}
+                      onChange={(e) => handleRenameTeam(team.id, e.target.value)}
+                      placeholder={`فريق ${idx + 1}`}
+                      aria-label={`اسم فريق ${idx + 1}`}
+                      className="brutal-input flex-1 px-3 py-2 text-sm font-bold"
+                    />
+                    <button
+                      type="button"
+                      disabled={teams.length <= MIN_TEAMS}
+                      onClick={() => handleRemoveTeam(team.id)}
+                      aria-label={`حذف ${team.name}`}
+                      className="p-2 bg-white border-2 border-xmas-ink text-xmas-red hover:bg-xmas-paper disabled:opacity-35 disabled:cursor-not-allowed"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
               </div>
 
-              <div>
-                <label className="block text-xs font-extrabold text-xmas-green mb-1.5" htmlFor="teamB">
-                  الفريق التاني (الأخضر)
-                </label>
-                <input
-                  id="teamB"
-                  type="text"
-                  value={config.teamBName}
-                  onChange={(e) => updateConfig({ teamBName: e.target.value })}
-                  className="brutal-input w-full px-3.5 py-2.5 text-sm font-bold"
-                />
-              </div>
+              <button
+                type="button"
+                disabled={teams.length >= MAX_TEAMS}
+                onClick={handleAddTeam}
+                className="brutal-btn-green w-full py-2.5 disabled:opacity-40 text-sm font-extrabold inline-flex items-center justify-center gap-2"
+              >
+                <Plus className="w-4 h-4" />
+                إضافة فريق
+              </button>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3 pt-1">
                 <div>
                   <label className="block text-xs font-extrabold mb-1.5" htmlFor="targetPoints">
                     هدف {STRINGS.lblScore}
@@ -248,7 +295,7 @@ export const SetupPage: React.FC = () => {
         </div>
       </section>
 
-      {/* SECTION 2: 9-Game Visual Cards Grid (Frosted Mint-Gray #EEF3F0 — yehia.tech Courses Grid) */}
+      {/* SECTION 2: 9-Game Visual Cards Grid */}
       <section id="games-grid" className="w-full bg-xmas-muted border-b-2 border-xmas-ink py-14">
         <div className="max-w-7xl mx-auto px-6 space-y-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -287,7 +334,6 @@ export const SetupPage: React.FC = () => {
                   }`}
                 >
                   <div>
-                    {/* Flush 16:9 Custom Game Illustration */}
                     <div className="relative aspect-video w-full border-b-2 border-xmas-ink bg-xmas-inverse overflow-hidden">
                       <img
                         src={GAME_IMAGES[id]}
@@ -302,7 +348,6 @@ export const SetupPage: React.FC = () => {
                       </span>
                     </div>
 
-                    {/* Card Body */}
                     <div className="p-5 space-y-2.5">
                       <div className="text-xs font-bold text-xmas-green">{meta.tag}</div>
                       <h3 className="text-xl font-extrabold text-xmas-ink">
@@ -314,7 +359,6 @@ export const SetupPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Card Footer Bar */}
                   <div className="px-5 py-3.5 border-t-2 border-xmas-ink/15 flex items-center justify-between gap-3 bg-xmas-paper">
                     <span className="text-xs font-extrabold text-xmas-ink">
                       <bdi>{itemCount}</bdi> عنصر جاهز
@@ -337,7 +381,7 @@ export const SetupPage: React.FC = () => {
         </div>
       </section>
 
-      {/* SECTION 3: Dark Inverse Evergreen Footer Band (yehia.tech dark inverse rhythm) */}
+      {/* SECTION 3: Dark Inverse Evergreen Footer Band */}
       <footer className="w-full bg-xmas-inverse text-white py-12">
         <div className="max-w-7xl mx-auto px-6 flex flex-wrap items-center justify-between gap-6">
           <div className="space-y-2">
@@ -351,10 +395,7 @@ export const SetupPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <Link
-              to="/host"
-              className="brutal-btn-white px-5 py-3 text-sm font-extrabold"
-            >
+            <Link to="/host" className="brutal-btn-white px-5 py-3 text-sm font-extrabold">
               استكمال العرض الحالي
             </Link>
             <button

@@ -35,6 +35,7 @@ export const HostPage: React.FC = () => {
   const navigate = useNavigate();
   const store = useShowStore();
   const { state, history } = store;
+  const { teams } = state.config;
   const screenWinRef = useRef<Window | null>(null);
 
   useEffect(() => {
@@ -102,56 +103,31 @@ export const HostPage: React.FC = () => {
         return;
       }
 
-      if (e.key === '1') {
+      if (/^[1-9]$/.test(e.key)) {
+        const team = s.state.config.teams[Number(e.key) - 1];
+        if (!team) return;
         e.preventDefault();
         if (seg === 'bank') {
-          s.bankSetActiveTeam('A');
+          s.bankSetActiveTeam(team.id);
           s.bankAnswerCorrect();
         } else if (seg === 'whoami') {
-          s.whoAmIAwardTeam('A');
+          s.whoAmIAwardTeam(team.id);
         } else if (seg === 'password') {
-          s.passwordSetTeam('A');
+          s.passwordSetTeam(team.id);
           s.passwordCorrect();
         } else if (seg === 'charades') {
-          s.charadesSetTeam('A');
+          s.charadesSetTeam(team.id);
           s.charadesCorrect();
         } else if (seg === 'speed') {
-          s.speedSetTeam('A');
+          s.speedSetTeam(team.id);
           s.speedCorrect();
         } else if (seg === 'bingo') {
-          s.bingoConfirmWinner('A');
+          s.bingoConfirmWinner(team.id);
         } else if (seg === 'xo' && s.state.xo.selectedCell !== null) {
-          s.xoSetTeam('A');
+          s.xoSetTeam(team.id);
           s.xoJudge(true);
         } else if (seg === 'call') {
-          s.callAwardWinner('A');
-        }
-        return;
-      }
-
-      if (e.key === '2') {
-        e.preventDefault();
-        if (seg === 'bank') {
-          s.bankSetActiveTeam('B');
-          s.bankAnswerCorrect();
-        } else if (seg === 'whoami') {
-          s.whoAmIAwardTeam('B');
-        } else if (seg === 'password') {
-          s.passwordSetTeam('B');
-          s.passwordCorrect();
-        } else if (seg === 'charades') {
-          s.charadesSetTeam('B');
-          s.charadesCorrect();
-        } else if (seg === 'speed') {
-          s.speedSetTeam('B');
-          s.speedCorrect();
-        } else if (seg === 'bingo') {
-          s.bingoConfirmWinner('B');
-        } else if (seg === 'xo' && s.state.xo.selectedCell !== null) {
-          s.xoSetTeam('B');
-          s.xoJudge(true);
-        } else if (seg === 'call') {
-          s.callAwardWinner('B');
+          s.callAwardWinner(team.id);
         }
         return;
       }
@@ -183,25 +159,26 @@ export const HostPage: React.FC = () => {
   }, []);
 
   const segmentPoints = useMemo(() => {
-    const totals: Record<GameId, { A: number; B: number }> = {
-      bank: { A: 0, B: 0 },
-      whoami: { A: 0, B: 0 },
-      password: { A: 0, B: 0 },
-      charades: { A: 0, B: 0 },
-      top10: { A: 0, B: 0 },
-      speed: { A: 0, B: 0 },
-      bingo: { A: 0, B: 0 },
-      xo: { A: 0, B: 0 },
-      call: { A: 0, B: 0 },
+    const totals: Record<GameId, Record<string, number>> = {
+      bank: {},
+      whoami: {},
+      password: {},
+      charades: {},
+      top10: {},
+      speed: {},
+      bingo: {},
+      xo: {},
+      call: {},
     };
     for (const entry of state.scoreLog) {
-      totals[entry.segment][entry.team] += entry.delta;
+      totals[entry.segment][entry.team] =
+        (totals[entry.segment][entry.team] ?? 0) + entry.delta;
     }
     return totals;
   }, [state.scoreLog]);
 
   const currentSegPoints = state.currentSegment
-    ? segmentPoints[state.currentSegment].A + segmentPoints[state.currentSegment].B
+    ? Object.values(segmentPoints[state.currentSegment]).reduce((sum, v) => sum + v, 0)
     : 0;
 
   const openScreenWindow = () => {
@@ -285,30 +262,29 @@ export const HostPage: React.FC = () => {
               </span>
             </div>
 
-            {(['A', 'B'] as const).map((team) => {
-              const name = team === 'A' ? state.config.teamAName : state.config.teamBName;
-              const score = state.scores[team];
-              const isA = team === 'A';
+            {teams.map((team, idx) => {
+              const score = state.scores[team.id] ?? 0;
               return (
                 <div
-                  key={team}
-                  className={`p-3 border-2 border-xmas-ink flex items-center justify-between gap-2 text-white ${
-                    isA ? 'bg-xmas-red' : 'bg-xmas-green'
-                  }`}
+                  key={team.id}
+                  style={{ backgroundColor: team.color }}
+                  className="p-3 border-2 border-xmas-ink flex items-center justify-between gap-2 text-white"
                 >
                   <div className="min-w-0">
-                    <div className="font-extrabold text-sm truncate">{name}</div>
+                    <div className="font-extrabold text-sm truncate">
+                      <bdi>{idx + 1}.</bdi> {team.name}
+                    </div>
                     <div className="flex items-center gap-1.5 mt-2">
                       <button
                         type="button"
-                        onClick={() => store.adjustScoreManual(team, 1)}
+                        onClick={() => store.adjustScoreManual(team.id, 1)}
                         className="px-2.5 py-0.5 bg-white text-xmas-ink border-2 border-xmas-ink text-xs font-extrabold hover:bg-xmas-paper"
                       >
                         +1
                       </button>
                       <button
                         type="button"
-                        onClick={() => store.adjustScoreManual(team, -1)}
+                        onClick={() => store.adjustScoreManual(team.id, -1)}
                         className="px-2.5 py-0.5 bg-white text-xmas-red border-2 border-xmas-ink text-xs font-extrabold hover:bg-xmas-paper"
                       >
                         -1
@@ -399,8 +375,12 @@ export const HostPage: React.FC = () => {
 
           <div className="bg-white border-2 border-xmas-ink shadow-[3px_3px_0_#0B1F14] px-4 py-2.5 text-xs font-bold flex flex-wrap items-center gap-x-4 gap-y-1.5">
             <span><kbd className="px-1.5 py-0.5 bg-xmas-red text-white border border-xmas-ink">Space</kbd> التالي</span>
-            <span><kbd className="px-1.5 py-0.5 bg-xmas-red text-white border border-xmas-ink">1</kbd> {state.config.teamAName}</span>
-            <span><kbd className="px-1.5 py-0.5 bg-xmas-green text-white border border-xmas-ink">2</kbd> {state.config.teamBName}</span>
+            <span>
+              <kbd className="px-1.5 py-0.5 bg-xmas-green text-white border border-xmas-ink">
+                1–{teams.length}
+              </kbd>{' '}
+              صح للفريق برقمه
+            </span>
             <span><kbd className="px-1.5 py-0.5 bg-xmas-ink text-white">R</kbd> {STRINGS.btnReveal}</span>
             <span><kbd className="px-1.5 py-0.5 bg-xmas-ink text-white">T</kbd> {STRINGS.lblTimer}</span>
             <span><kbd className="px-1.5 py-0.5 bg-xmas-ink text-white">U</kbd> {STRINGS.lblUndo}</span>
@@ -408,7 +388,7 @@ export const HostPage: React.FC = () => {
           </div>
         </main>
 
-        {/* Left Column: Segments in Play Order (with mini 16:9 game thumbnails!) */}
+        {/* Left Column: Segments in Play Order */}
         <aside className="lg:col-span-3 space-y-3">
           <div className="brutal-card p-4 space-y-3">
             <div className="flex items-center justify-between border-b-2 border-xmas-ink/15 pb-2">
@@ -422,7 +402,9 @@ export const HostPage: React.FC = () => {
               {state.segmentOrder.map((id) => {
                 const segState = state.segmentStates[id];
                 const isCurrent = state.currentSegment === id;
-                const pts = segmentPoints[id];
+                const ptsMap = segmentPoints[id];
+                const perTeamStr = teams.map((t) => ptsMap[t.id] ?? 0).join(' / ');
+                const total = Object.values(ptsMap).reduce((sum, v) => sum + v, 0);
                 return (
                   <button
                     key={id}
@@ -459,15 +441,15 @@ export const HostPage: React.FC = () => {
                         </span>
                       </div>
                       <div
-                        className={`mt-1 flex items-center justify-between text-[11px] font-bold ${
+                        className={`mt-1 flex items-center justify-between gap-2 text-[11px] font-bold ${
                           isCurrent ? 'text-white/90' : 'text-xmas-ink/65'
                         }`}
                       >
-                        <span>
-                          <bdi>{pts.A}</bdi> — <bdi>{pts.B}</bdi>
+                        <span className="truncate" dir="ltr">
+                          {perTeamStr}
                         </span>
-                        <span>
-                          المجموع: <bdi>{pts.A + pts.B}</bdi>
+                        <span className="shrink-0">
+                          المجموع: <bdi>{total}</bdi>
                         </span>
                       </div>
                     </div>

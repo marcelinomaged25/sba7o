@@ -801,53 +801,29 @@ export const EditorPage: React.FC = () => {
           )}
 
           {currentGame.id === 'bingo' && (
-            <div className="space-y-5">
-              <div className="grid md:grid-cols-2 gap-4">
-                {(currentGame as BingoGameData).cards.map((card, cIdx) => (
-                  <div key={card.team} className="p-4 bg-xmas-paper border-2 border-xmas-ink space-y-2">
-                    <h3 className="text-sm font-extrabold text-xmas-green">
-                      كارت {card.team === 'A' ? STRINGS.teamA : STRINGS.teamB} (٩ كلمات)
-                    </h3>
-                    <div className="grid grid-cols-3 gap-2">
-                      {card.words.map((w, wIdx) => (
-                        <input
-                          key={wIdx}
-                          value={w}
-                          onChange={(e) =>
-                            updateGame<BingoGameData>('bingo', (g) => {
-                              const cards = [...g.cards];
-                              const words = [...cards[cIdx].words];
-                              words[wIdx] = e.target.value;
-                              cards[cIdx] = { ...cards[cIdx], words };
-                              return { ...g, cards };
-                            })
-                          }
-                          className="brutal-input px-2 py-1.5 text-xs text-center font-bold"
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="space-y-2">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-extrabold text-xmas-green">
                   قايمة النداءات (كل كلمة في سطر)
                 </h3>
-                <textarea
-                  rows={5}
-                  value={(currentGame as BingoGameData).calls.join('\n')}
-                  onChange={(e) =>
-                    updateGame<BingoGameData>('bingo', (g) => ({
-                      ...g,
-                      calls: e.target.value
-                        .split(/\r?\n/)
-                        .map((x) => x.trim())
-                        .filter(Boolean),
-                    }))
-                  }
-                  className="brutal-input w-full p-3 text-sm font-semibold"
-                />
+                <span className="text-xs font-bold text-xmas-ink/70">
+                  لازم ٩ كلمات مختلفة على الأقل — كل فريق بياخد ٩ كلمات عشوائية منهم
+                </span>
               </div>
+              <textarea
+                rows={8}
+                value={(currentGame as BingoGameData).calls.join('\n')}
+                onChange={(e) =>
+                  updateGame<BingoGameData>('bingo', (g) => ({
+                    ...g,
+                    calls: e.target.value
+                      .split(/\r?\n/)
+                      .map((x) => x.trim())
+                      .filter(Boolean),
+                  }))
+                }
+                className="brutal-input w-full p-3 text-sm font-semibold"
+              />
             </div>
           )}
 

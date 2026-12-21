@@ -7,6 +7,7 @@ import {
   requestScreenSync,
   subscribeScreenUpdates,
 } from '../logic/sync';
+import { findTeam, xoMark } from '../logic/teams';
 import { useShowStore } from '../store/useShowStore';
 import type { PublicScreenPayload } from '../types/game';
 import { GAME_IMAGES } from '../assets/gameImages';
@@ -26,7 +27,11 @@ export const ScreenPage: React.FC = () => {
   const storeDataset = useShowStore((s) => s.dataset);
 
   const [payload, setPayload] = useState<PublicScreenPayload>(() => {
-    return readStoredScreenPayload() ?? buildPublicScreenPayload(storeState, storeDataset);
+    const stored = readStoredScreenPayload();
+    if (stored && Array.isArray(stored.teams) && stored.teams.length > 0) {
+      return stored;
+    }
+    return buildPublicScreenPayload(storeState, storeDataset);
   });
 
   useEffect(() => {
@@ -45,6 +50,20 @@ export const ScreenPage: React.FC = () => {
     payload.view.kind === 'call';
 
   const currentArt = payload.currentSegment ? GAME_IMAGES[payload.currentSegment] : null;
+  const teams = payload.teams;
+  const manyTeams = teams.length > 4;
+
+  const activeBadge = (teamId: string) => {
+    const team = findTeam(teams, teamId);
+    return (
+      <span
+        style={{ backgroundColor: team?.color ?? '#D62828' }}
+        className="px-6 py-2 border-2 border-xmas-ink shadow-[4px_4px_0_#0B1F14] text-2xl font-extrabold text-white"
+      >
+        {team?.name ?? ''}
+      </span>
+    );
+  };
 
   return (
     <div
@@ -54,27 +73,14 @@ export const ScreenPage: React.FC = () => {
       <SnowOverlay enabled={payload.christmasMode} />
 
       {/* Top Neo-Brutalist Score Bar */}
-      <header className="relative z-10 w-full px-8 xl:px-12 py-5 bg-xmas-paper text-xmas-ink border-b-4 border-xmas-ink flex items-center justify-between gap-6">
-        {/* Team A (Crimson Red) */}
-        <div className="px-5 py-2.5 bg-xmas-red text-white border-2 border-xmas-ink shadow-[4px_4px_0_#0B1F14] flex items-center gap-4 min-w-0">
-          <span className="text-2xl xl:text-3xl font-extrabold truncate max-w-[260px]">
-            {payload.teamAName}
-          </span>
-          <span
-            dir="ltr"
-            className="px-4 py-1 bg-white text-xmas-red border-2 border-xmas-ink text-4xl xl:text-5xl font-extrabold tabular-nums"
-          >
-            {payload.scores.A}
-          </span>
-        </div>
-
-        {/* Current Segment Title + Mini Art */}
-        <div className="flex items-center gap-3 shrink-0">
+      <header className="relative z-10 w-full px-6 xl:px-10 py-4 bg-xmas-paper text-xmas-ink border-b-4 border-xmas-ink space-y-3">
+        {/* Segment Title Row */}
+        <div className="flex items-center justify-center gap-3">
           {currentArt && (
             <img
               src={currentArt}
               alt=""
-              className="w-20 h-12 object-cover border-2 border-xmas-ink shadow-[3px_3px_0_#0B1F14] hidden md:block"
+              className="w-16 h-10 object-cover border-2 border-xmas-ink shadow-[3px_3px_0_#0B1F14] hidden sm:block"
             />
           )}
           <div className="text-center">
@@ -85,22 +91,37 @@ export const ScreenPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Team B (Christmas Green) */}
-        <div className="px-5 py-2.5 bg-xmas-green text-white border-2 border-xmas-ink shadow-[4px_4px_0_#0B1F14] flex items-center gap-4 min-w-0">
-          <span
-            dir="ltr"
-            className="px-4 py-1 bg-white text-xmas-green border-2 border-xmas-ink text-4xl xl:text-5xl font-extrabold tabular-nums"
-          >
-            {payload.scores.B}
-          </span>
-          <span className="text-2xl xl:text-3xl font-extrabold truncate max-w-[260px]">
-            {payload.teamBName}
-          </span>
+        {/* Dynamic Team Score Placards */}
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {teams.map((team) => (
+            <div
+              key={team.id}
+              style={{ backgroundColor: team.color }}
+              className="px-4 py-2 text-white border-2 border-xmas-ink shadow-[4px_4px_0_#0B1F14] flex items-center gap-3 min-w-0"
+            >
+              <span
+                className={`font-extrabold truncate max-w-[200px] ${
+                  manyTeams ? 'text-xl' : 'text-2xl xl:text-3xl'
+                }`}
+              >
+                {team.name}
+              </span>
+              <span
+                dir="ltr"
+                style={{ color: team.color }}
+                className={`px-3 py-0.5 bg-white border-2 border-xmas-ink font-extrabold tabular-nums ${
+                  manyTeams ? 'text-3xl' : 'text-4xl xl:text-5xl'
+                }`}
+              >
+                {payload.scores[team.id] ?? 0}
+              </span>
+            </div>
+          ))}
         </div>
       </header>
 
       {/* Main Projector Stage */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-10 xl:px-16 py-8">
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-10 xl:px-16 py-6">
         {payload.view.kind === 'idle' && (
           <div className="bg-white text-xmas-ink border-4 border-xmas-ink shadow-[10px_10px_0_#D62828] px-14 py-14 text-center space-y-6 max-w-5xl">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-xmas-green text-white border-2 border-xmas-ink text-2xl font-extrabold">
@@ -115,13 +136,7 @@ export const ScreenPage: React.FC = () => {
         {payload.view.kind === 'bank' && (
           <div className="w-full max-w-6xl flex flex-col items-center space-y-7">
             <div className="flex items-center gap-4">
-              <span
-                className={`px-6 py-2 border-2 border-xmas-ink shadow-[4px_4px_0_#0B1F14] text-2xl font-extrabold text-white ${
-                  payload.view.activeTeam === 'A' ? 'bg-xmas-red' : 'bg-xmas-green'
-                }`}
-              >
-                {payload.view.activeTeam === 'A' ? payload.teamAName : payload.teamBName}
-              </span>
+              {activeBadge(payload.view.activeTeam)}
               <span className="px-5 py-2 bg-white text-xmas-ink border-2 border-xmas-ink shadow-[4px_4px_0_#0B1F14] font-extrabold text-2xl">
                 سؤال <bdi>{payload.view.questionNumber}</bdi> / <bdi>{payload.view.totalInRound}</bdi>
               </span>
@@ -184,18 +199,12 @@ export const ScreenPage: React.FC = () => {
         {(payload.view.kind === 'password' || payload.view.kind === 'charades') && (
           <div className="bg-white text-xmas-ink border-4 border-xmas-ink shadow-[10px_10px_0_#D62828] max-w-4xl w-full overflow-hidden">
             {currentArt && (
-              <div className="aspect-video max-h-[340px] w-full border-b-4 border-xmas-ink overflow-hidden">
+              <div className="aspect-video max-h-[320px] w-full border-b-4 border-xmas-ink overflow-hidden">
                 <img src={currentArt} alt="" className="w-full h-full object-cover" />
               </div>
             )}
             <div className="p-10 text-center space-y-5">
-              <span
-                className={`inline-block px-7 py-2 border-2 border-xmas-ink shadow-[4px_4px_0_#0B1F14] text-3xl font-extrabold text-white ${
-                  payload.view.activeTeam === 'A' ? 'bg-xmas-red' : 'bg-xmas-green'
-                }`}
-              >
-                {payload.view.activeTeam === 'A' ? payload.teamAName : payload.teamBName}
-              </span>
+              <div className="flex justify-center">{activeBadge(payload.view.activeTeam)}</div>
               <h2 className="text-6xl xl:text-[78px] font-extrabold">
                 {payload.view.kind === 'password' ? STRINGS.gamePassword : STRINGS.gameCharades}
               </h2>
@@ -213,44 +222,38 @@ export const ScreenPage: React.FC = () => {
               <h2 className="px-7 py-3 bg-white text-xmas-ink border-4 border-xmas-ink shadow-[6px_6px_0_#D62828] text-3xl xl:text-4xl font-extrabold">
                 {payload.view.listTitle}
               </h2>
-              <span
-                className={`px-6 py-2.5 border-2 border-xmas-ink shadow-[4px_4px_0_#0B1F14] text-2xl font-extrabold text-white shrink-0 ${
-                  payload.view.activeTeam === 'A' ? 'bg-xmas-red' : 'bg-xmas-green'
-                }`}
-              >
-                {payload.view.activeTeam === 'A' ? payload.teamAName : payload.teamBName}
-              </span>
+              <div className="shrink-0">{activeBadge(payload.view.activeTeam)}</div>
             </div>
 
             <div className="grid grid-cols-2 gap-3.5">
-              {payload.view.rows.map((row) => (
-                <div
-                  key={row.rank}
-                  className={`px-5 py-3.5 border-3 border-xmas-ink shadow-[4px_4px_0_#0B1F14] flex items-center justify-between gap-4 ${
-                    row.owner === 'A'
-                      ? 'bg-xmas-red text-white'
-                      : row.owner === 'B'
-                        ? 'bg-xmas-green text-white'
-                        : 'bg-white text-xmas-ink'
-                  }`}
-                >
-                  <div className="flex items-center gap-4 min-w-0">
-                    <span
-                      className={`w-11 h-11 border-2 border-xmas-ink flex items-center justify-center text-2xl font-extrabold shrink-0 ${
-                        row.owner ? 'bg-white text-xmas-ink' : 'bg-xmas-red text-white'
-                      }`}
-                    >
-                      {row.rank}
-                    </span>
-                    <span className="text-2xl xl:text-3xl font-extrabold truncate">
-                      {row.label ?? '••••••••••'}
+              {payload.view.rows.map((row) => {
+                const ownerTeam = findTeam(teams, row.owner);
+                return (
+                  <div
+                    key={row.rank}
+                    style={ownerTeam ? { backgroundColor: ownerTeam.color } : undefined}
+                    className={`px-5 py-3.5 border-3 border-xmas-ink shadow-[4px_4px_0_#0B1F14] flex items-center justify-between gap-4 ${
+                      ownerTeam ? 'text-white' : 'bg-white text-xmas-ink'
+                    }`}
+                  >
+                    <div className="flex items-center gap-4 min-w-0">
+                      <span
+                        className={`w-11 h-11 border-2 border-xmas-ink flex items-center justify-center text-2xl font-extrabold shrink-0 ${
+                          ownerTeam ? 'bg-white text-xmas-ink' : 'bg-xmas-red text-white'
+                        }`}
+                      >
+                        {row.rank}
+                      </span>
+                      <span className="text-2xl xl:text-3xl font-extrabold truncate">
+                        {row.label ?? '••••••••••'}
+                      </span>
+                    </div>
+                    <span dir="ltr" className="text-xl font-extrabold shrink-0">
+                      +{11 - row.rank}
                     </span>
                   </div>
-                  <span dir="ltr" className="text-xl font-extrabold shrink-0">
-                    +{11 - row.rank}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -258,13 +261,7 @@ export const ScreenPage: React.FC = () => {
         {payload.view.kind === 'speed' && (
           <div className="w-full max-w-6xl text-center space-y-7">
             <div className="flex items-center justify-center gap-4">
-              <span
-                className={`px-6 py-2 border-2 border-xmas-ink shadow-[4px_4px_0_#0B1F14] text-2xl font-extrabold text-white ${
-                  payload.view.activeTeam === 'A' ? 'bg-xmas-red' : 'bg-xmas-green'
-                }`}
-              >
-                {payload.view.activeTeam === 'A' ? payload.teamAName : payload.teamBName}
-              </span>
+              {activeBadge(payload.view.activeTeam)}
               <span className="px-5 py-2 bg-white text-xmas-ink border-2 border-xmas-ink shadow-[4px_4px_0_#0B1F14] text-2xl font-extrabold">
                 سؤال <bdi>{payload.view.questionNumber}</bdi>
               </span>
@@ -279,68 +276,74 @@ export const ScreenPage: React.FC = () => {
         )}
 
         {payload.view.kind === 'bingo' && (
-          <div className="w-full max-w-6xl space-y-6">
+          <div className="w-full max-w-6xl space-y-5">
             <div className="text-center">
-              <div className="inline-block px-12 py-4 bg-white text-xmas-ink border-4 border-xmas-ink shadow-[6px_6px_0_#D62828]">
+              <div className="inline-block px-12 py-3.5 bg-white text-xmas-ink border-4 border-xmas-ink shadow-[6px_6px_0_#D62828]">
                 <div className="text-lg font-extrabold text-xmas-green">
                   {payload.view.lastCall ? 'الكلمة الحالية' : STRINGS.gameBingo}
                 </div>
                 {payload.view.lastCall && (
-                  <div className="text-5xl xl:text-6xl font-extrabold text-xmas-red mt-1">
+                  <div className="text-4xl xl:text-5xl font-extrabold text-xmas-red mt-1">
                     {payload.view.lastCall}
                   </div>
                 )}
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-7">
-              {payload.view.cards.map((card) => (
-                <div
-                  key={card.team}
-                  className={`p-5 border-4 border-xmas-ink shadow-[6px_6px_0_#0B1F14] space-y-4 ${
-                    card.team === 'A' ? 'bg-xmas-red' : 'bg-xmas-green'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-2xl font-extrabold text-white">
-                      {card.team === 'A' ? payload.teamAName : payload.teamBName}
-                    </h3>
-                    {payload.view.kind === 'bingo' && payload.view.winner === card.team && (
-                      <span className="px-4 py-1 bg-white text-xmas-red border-2 border-xmas-ink font-extrabold">
-                        بينجو!
-                      </span>
-                    )}
+            <div
+              className={`grid gap-5 ${
+                teams.length > 4 ? 'grid-cols-3' : 'grid-cols-2'
+              }`}
+            >
+              {payload.view.cards.map((card) => {
+                const team = findTeam(teams, card.team);
+                const compactCells = teams.length > 2;
+                return (
+                  <div
+                    key={card.team}
+                    style={{ backgroundColor: team?.color ?? '#15803D' }}
+                    className="p-4 border-4 border-xmas-ink shadow-[6px_6px_0_#0B1F14] space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xl xl:text-2xl font-extrabold text-white truncate">
+                        {team?.name ?? ''}
+                      </h3>
+                      {payload.view.kind === 'bingo' && payload.view.winner === card.team && (
+                        <span className="px-3 py-0.5 bg-white text-xmas-red border-2 border-xmas-ink font-extrabold text-sm shrink-0">
+                          بينجو!
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {card.words.map((word, idx) => {
+                        const isMarked = card.marked.includes(idx);
+                        return (
+                          <div
+                            key={idx}
+                            className={`${
+                              compactCells ? 'h-14 text-base' : 'h-20 text-xl'
+                            } border-2 border-xmas-ink flex items-center justify-center text-center px-1.5 font-extrabold ${
+                              isMarked ? 'bg-xmas-gold text-xmas-ink' : 'bg-white text-xmas-ink'
+                            }`}
+                          >
+                            {word}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {card.words.map((word, idx) => {
-                      const isMarked = card.marked.includes(idx);
-                      return (
-                        <div
-                          key={idx}
-                          className={`h-20 border-2 border-xmas-ink flex items-center justify-center text-center px-2 text-xl font-extrabold ${
-                            isMarked ? 'bg-xmas-gold text-xmas-ink' : 'bg-white text-xmas-ink'
-                          }`}
-                        >
-                          {word}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
 
         {payload.view.kind === 'xo' && (
           <div className="w-full max-w-6xl flex flex-col items-center space-y-7">
-            <span
-              className={`px-7 py-2.5 border-2 border-xmas-ink shadow-[4px_4px_0_#0B1F14] text-2xl font-extrabold text-white ${
-                payload.view.activeTeam === 'A' ? 'bg-xmas-red' : 'bg-xmas-green'
-              }`}
-            >
-              الدور على: {payload.view.activeTeam === 'A' ? payload.teamAName : payload.teamBName}
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-2xl font-extrabold text-white/90">الدور على:</span>
+              {activeBadge(payload.view.activeTeam)}
+            </div>
 
             {payload.view.selectedQuestion ? (
               <div className="w-full bg-white text-xmas-ink border-4 border-xmas-ink shadow-[10px_10px_0_#D62828] px-12 py-12 text-center space-y-5">
@@ -353,23 +356,25 @@ export const ScreenPage: React.FC = () => {
               </div>
             ) : (
               <div className="grid grid-cols-3 gap-5 w-full max-w-xl">
-                {payload.view.owners.map((owner, idx) => {
+                {payload.view.owners.map((ownerId, idx) => {
                   const inWin =
                     payload.view.kind === 'xo' && payload.view.winningLine?.includes(idx);
+                  const ownerTeam = findTeam(teams, ownerId);
                   return (
                     <div
                       key={idx}
+                      style={
+                        !inWin && ownerTeam ? { backgroundColor: ownerTeam.color } : undefined
+                      }
                       className={`aspect-square border-4 border-xmas-ink shadow-[6px_6px_0_#0B1F14] flex items-center justify-center text-6xl xl:text-7xl font-extrabold ${
                         inWin
                           ? 'bg-xmas-gold text-xmas-ink'
-                          : owner === 'A'
-                            ? 'bg-xmas-red text-white'
-                            : owner === 'B'
-                              ? 'bg-xmas-green text-white'
-                              : 'bg-white text-xmas-ink/35'
+                          : ownerTeam
+                            ? 'text-white'
+                            : 'bg-white text-xmas-ink/35'
                       }`}
                     >
-                      {owner === 'A' ? 'X' : owner === 'B' ? 'O' : idx + 1}
+                      {ownerTeam ? xoMark(teams, ownerTeam.id) : idx + 1}
                     </div>
                   );
                 })}
@@ -385,36 +390,33 @@ export const ScreenPage: React.FC = () => {
                 {payload.view.questionText}
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-8 max-w-4xl mx-auto">
-              <div
-                className={`p-6 border-4 border-xmas-ink shadow-[6px_6px_0_#0B1F14] space-y-2 ${
-                  payload.view.winner === 'A' ? 'bg-xmas-gold text-xmas-ink' : 'bg-xmas-red text-white'
-                }`}
-              >
-                <div className="text-2xl font-extrabold">{payload.teamAName}</div>
-                <div className="text-4xl font-extrabold">
-                  {payload.view.guessA !== null
-                    ? payload.view.guessA || '—'
-                    : payload.view.guessALocked
-                      ? 'تم تسجيل التخمين'
-                      : 'بيفكروا...'}
-                </div>
-              </div>
-
-              <div
-                className={`p-6 border-4 border-xmas-ink shadow-[6px_6px_0_#0B1F14] space-y-2 ${
-                  payload.view.winner === 'B' ? 'bg-xmas-gold text-xmas-ink' : 'bg-xmas-green text-white'
-                }`}
-              >
-                <div className="text-2xl font-extrabold">{payload.teamBName}</div>
-                <div className="text-4xl font-extrabold">
-                  {payload.view.guessB !== null
-                    ? payload.view.guessB || '—'
-                    : payload.view.guessBLocked
-                      ? 'تم تسجيل التخمين'
-                      : 'بيفكروا...'}
-                </div>
-              </div>
+            <div
+              className={`grid gap-6 max-w-5xl mx-auto ${
+                teams.length > 4 ? 'grid-cols-3' : 'grid-cols-2'
+              }`}
+            >
+              {payload.view.guesses.map((g) => {
+                const team = findTeam(teams, g.team);
+                const isWinner = payload.view.kind === 'call' && payload.view.winner === g.team;
+                return (
+                  <div
+                    key={g.team}
+                    style={!isWinner ? { backgroundColor: team?.color ?? '#D62828' } : undefined}
+                    className={`p-5 border-4 border-xmas-ink shadow-[6px_6px_0_#0B1F14] space-y-2 ${
+                      isWinner ? 'bg-xmas-gold text-xmas-ink' : 'text-white'
+                    }`}
+                  >
+                    <div className="text-2xl font-extrabold truncate">{team?.name ?? ''}</div>
+                    <div className="text-3xl xl:text-4xl font-extrabold">
+                      {g.value !== null
+                        ? g.value || '—'
+                        : g.locked
+                          ? 'تم تسجيل التخمين'
+                          : 'بيفكروا...'}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

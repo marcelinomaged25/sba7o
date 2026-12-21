@@ -1,6 +1,8 @@
 import type { StringKey } from '../i18n/strings';
+import type { Team } from '../logic/teams';
 
-export type TeamId = 'A' | 'B';
+export type { Team };
+export type TeamId = string;
 
 export type GameId =
   | 'bank'
@@ -82,15 +84,9 @@ export interface SpeedGameData {
   seconds: number;
 }
 
-export interface BingoCard {
-  team: TeamId;
-  words: string[];
-}
-
 export interface BingoGameData {
   id: 'bingo';
   nameKey: StringKey;
-  cards: BingoCard[];
   calls: string[];
 }
 
@@ -187,8 +183,8 @@ export interface SpeedRuntimeState {
 export interface BingoRuntimeState {
   deck: string[];
   drawnCalls: string[];
-  markedA: number[];
-  markedB: number[];
+  cards: Record<TeamId, string[]>;
+  marked: Record<TeamId, number[]>;
   winner: TeamId | null;
 }
 
@@ -203,18 +199,15 @@ export interface XORuntimeState {
 
 export interface CallRuntimeState {
   itemIndex: number;
-  guessA: string;
-  guessB: string;
-  guessALocked: boolean;
-  guessBLocked: boolean;
+  guesses: Record<TeamId, string>;
+  locked: Record<TeamId, boolean>;
   guessesShown: boolean;
   answerRevealed: boolean;
   winner: TeamId | null;
 }
 
 export interface ShowConfig {
-  teamAName: string;
-  teamBName: string;
+  teams: Team[];
   enabledSegments: GameId[];
   targetPoints: number;
   defaultTimerSeconds: number;
@@ -249,8 +242,7 @@ export interface PublicScreenPayload {
   updatedAt: number;
   appTitle: string;
   christmasMode: boolean;
-  teamAName: string;
-  teamBName: string;
+  teams: Team[];
   scores: Record<TeamId, number>;
   targetPoints: number;
   currentSegment: GameId | null;
@@ -319,10 +311,7 @@ export interface PublicScreenPayload {
     | {
         kind: 'call';
         questionText: string;
-        guessALocked: boolean;
-        guessBLocked: boolean;
-        guessA: string | null;
-        guessB: string | null;
+        guesses: { team: TeamId; value: string | null; locked: boolean }[];
         winner: TeamId | null;
       };
 }

@@ -2,7 +2,6 @@ import { STRINGS } from '../i18n/strings';
 import { calculateWhoAmIPoints } from './scoring';
 import type {
   BankGameData,
-  BingoGameData,
   CallGameData,
   GameId,
   PublicScreenPayload,
@@ -59,8 +58,7 @@ export function buildPublicScreenPayload(
     updatedAt: state.updatedAt,
     appTitle: STRINGS.appTitle,
     christmasMode: state.config.christmasMode,
-    teamAName: state.config.teamAName,
-    teamBName: state.config.teamBName,
+    teams: state.config.teams.map((t) => ({ ...t })),
     scores: { ...state.scores },
     targetPoints: state.config.targetPoints,
     currentSegment: state.currentSegment,
@@ -144,7 +142,6 @@ export function buildPublicScreenPayload(
         const owner = state.top10.claimedRanks[rank] ?? null;
         return {
           rank,
-          // Only show the item text once that rank has been claimed!
           label: owner ? (list?.items[idx] ?? null) : null,
           owner,
         };
@@ -177,9 +174,6 @@ export function buildPublicScreenPayload(
     }
 
     case 'bingo': {
-      const data = dataset.games.find((g) => g.id === 'bingo') as BingoGameData | undefined;
-      const cardA = data?.cards.find((c) => c.team === 'A');
-      const cardB = data?.cards.find((c) => c.team === 'B');
       return {
         ...base,
         view: {
@@ -189,10 +183,11 @@ export function buildPublicScreenPayload(
               ? state.bingo.drawnCalls[state.bingo.drawnCalls.length - 1]
               : null,
           drawnCount: state.bingo.drawnCalls.length,
-          cards: [
-            { team: 'A', words: cardA?.words ?? [], marked: [...state.bingo.markedA] },
-            { team: 'B', words: cardB?.words ?? [], marked: [...state.bingo.markedB] },
-          ],
+          cards: state.config.teams.map((t) => ({
+            team: t.id,
+            words: state.bingo.cards[t.id] ?? [],
+            marked: [...(state.bingo.marked[t.id] ?? [])],
+          })),
           winner: state.bingo.winner,
         },
       };
@@ -224,10 +219,11 @@ export function buildPublicScreenPayload(
         view: {
           kind: 'call',
           questionText: item?.q ?? '',
-          guessALocked: state.call.guessALocked,
-          guessBLocked: state.call.guessBLocked,
-          guessA: state.call.guessesShown ? state.call.guessA : null,
-          guessB: state.call.guessesShown ? state.call.guessB : null,
+          guesses: state.config.teams.map((t) => ({
+            team: t.id,
+            value: state.call.guessesShown ? (state.call.guesses[t.id] ?? '') : null,
+            locked: Boolean(state.call.locked[t.id]),
+          })),
           winner: state.call.winner,
         },
       };

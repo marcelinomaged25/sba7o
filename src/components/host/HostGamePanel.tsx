@@ -7,16 +7,17 @@ import {
   hasBingoLine,
 } from '../../logic/scoring';
 import { getSegmentName } from '../../logic/sync';
+import { findTeam, xoMark } from '../../logic/teams';
 import { useShowStore } from '../../store/useShowStore';
 import { GAME_IMAGES, GAME_META } from '../../assets/gameImages';
 import type {
   BankGameData,
-  BingoGameData,
   CallGameData,
   CharadesGameData,
   GameId,
   PasswordGameData,
   SpeedGameData,
+  Team,
   Top10GameData,
   WhoAmIGameData,
   XOGameData,
@@ -46,10 +47,48 @@ const SegmentBanner: React.FC<{ id: GameId }> = ({ id }) => (
   </div>
 );
 
+interface TeamPickerProps {
+  teams: Team[];
+  activeId: string;
+  onSelect: (id: string) => void;
+  showMarks?: boolean;
+  compact?: boolean;
+}
+
+const TeamPicker: React.FC<TeamPickerProps> = ({
+  teams,
+  activeId,
+  onSelect,
+  showMarks = false,
+  compact = false,
+}) => (
+  <div className="flex flex-wrap items-center gap-2">
+    {teams.map((team) => {
+      const isActive = team.id === activeId;
+      return (
+        <button
+          key={team.id}
+          type="button"
+          onClick={() => onSelect(team.id)}
+          style={isActive ? { backgroundColor: team.color } : undefined}
+          className={`${
+            compact ? 'px-3 py-1.5 text-xs' : 'px-3.5 py-2 text-sm'
+          } font-extrabold border-2 border-xmas-ink transition ${
+            isActive ? 'text-white shadow-[2px_2px_0_#0B1F14]' : 'bg-white text-xmas-ink hover:bg-xmas-paper'
+          }`}
+        >
+          {showMarks ? `${team.name} (${xoMark(teams, team.id)})` : team.name}
+        </button>
+      );
+    })}
+  </div>
+);
+
 export const HostGamePanel: React.FC = () => {
   const store = useShowStore();
   const { state, dataset } = store;
   const seg = state.currentSegment;
+  const { teams } = state.config;
 
   if (!seg) {
     return (
@@ -78,24 +117,11 @@ export const HostGamePanel: React.FC = () => {
         <SegmentBanner id="bank" />
         <div className="p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              {(['A', 'B'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => store.bankSetActiveTeam(t)}
-                  className={`px-4 py-2 text-sm font-extrabold border-2 border-xmas-ink ${
-                    state.bank.activeTeam === t
-                      ? t === 'A'
-                        ? 'bg-xmas-red text-white shadow-[2px_2px_0_#0B1F14]'
-                        : 'bg-xmas-green text-white shadow-[2px_2px_0_#0B1F14]'
-                      : 'bg-white text-xmas-ink'
-                  }`}
-                >
-                  {t === 'A' ? state.config.teamAName : state.config.teamBName}
-                </button>
-              ))}
-            </div>
+            <TeamPicker
+              teams={teams}
+              activeId={state.bank.activeTeam}
+              onSelect={store.bankSetActiveTeam}
+            />
 
             <div className="text-sm font-bold text-xmas-ink/75">
               جولة <bdi>{state.bank.roundIndex + 1}</bdi> / <bdi>{data?.rounds.length ?? 1}</bdi> —
@@ -283,25 +309,24 @@ export const HostGamePanel: React.FC = () => {
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => store.whoAmIAwardTeam('A')}
-              className="brutal-btn-red py-3 font-extrabold text-sm"
-            >
-              {STRINGS.btnCorrect} — {state.config.teamAName} (+<bdi>{pts}</bdi>)
-            </button>
-            <button
-              type="button"
-              onClick={() => store.whoAmIAwardTeam('B')}
-              className="brutal-btn-green py-3 font-extrabold text-sm"
-            >
-              {STRINGS.btnCorrect} — {state.config.teamBName} (+<bdi>{pts}</bdi>)
-            </button>
+          <div className="space-y-2.5 pt-1">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {teams.map((team) => (
+                <button
+                  key={team.id}
+                  type="button"
+                  onClick={() => store.whoAmIAwardTeam(team.id)}
+                  style={{ backgroundColor: team.color }}
+                  className="py-3 px-2.5 text-white border-2 border-xmas-ink shadow-[3px_3px_0_#0B1F14] hover:-translate-y-0.5 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition font-extrabold text-xs sm:text-sm truncate"
+                >
+                  {STRINGS.btnCorrect} — {team.name} (+<bdi>{pts}</bdi>)
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               onClick={store.whoAmINextItem}
-              className="brutal-btn-white py-3 font-extrabold text-sm"
+              className="brutal-btn-white w-full py-2.5 font-extrabold text-sm"
             >
               {STRINGS.btnPass}
             </button>
@@ -320,25 +345,12 @@ export const HostGamePanel: React.FC = () => {
       <div className="brutal-card overflow-hidden">
         <SegmentBanner id="password" />
         <div className="p-6 space-y-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {(['A', 'B'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => store.passwordSetTeam(t)}
-                  className={`px-4 py-2 text-sm font-extrabold border-2 border-xmas-ink ${
-                    state.password.activeTeam === t
-                      ? t === 'A'
-                        ? 'bg-xmas-red text-white shadow-[2px_2px_0_#0B1F14]'
-                        : 'bg-xmas-green text-white shadow-[2px_2px_0_#0B1F14]'
-                      : 'bg-white text-xmas-ink'
-                  }`}
-                >
-                  {t === 'A' ? state.config.teamAName : state.config.teamBName}
-                </button>
-              ))}
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <TeamPicker
+              teams={teams}
+              activeId={state.password.activeTeam}
+              onSelect={store.passwordSetTeam}
+            />
             <span className="text-sm font-bold text-xmas-ink/75">
               كارت <bdi>{state.password.itemIndex + 1}</bdi> / <bdi>{data?.items.length ?? 0}</bdi>
             </span>
@@ -404,25 +416,12 @@ export const HostGamePanel: React.FC = () => {
       <div className="brutal-card overflow-hidden">
         <SegmentBanner id="charades" />
         <div className="p-6 space-y-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {(['A', 'B'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => store.charadesSetTeam(t)}
-                  className={`px-4 py-2 text-sm font-extrabold border-2 border-xmas-ink ${
-                    state.charades.activeTeam === t
-                      ? t === 'A'
-                        ? 'bg-xmas-red text-white shadow-[2px_2px_0_#0B1F14]'
-                        : 'bg-xmas-green text-white shadow-[2px_2px_0_#0B1F14]'
-                      : 'bg-white text-xmas-ink'
-                  }`}
-                >
-                  {t === 'A' ? state.config.teamAName : state.config.teamBName}
-                </button>
-              ))}
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <TeamPicker
+              teams={teams}
+              activeId={state.charades.activeTeam}
+              onSelect={store.charadesSetTeam}
+            />
             <span className="text-sm font-bold text-xmas-ink/75">
               مشهد <bdi>{state.charades.itemIndex + 1}</bdi> / <bdi>{data?.items.length ?? 0}</bdi>
             </span>
@@ -485,32 +484,21 @@ export const HostGamePanel: React.FC = () => {
               ))}
             </div>
 
-            <div className="flex items-center gap-2">
-              {(['A', 'B'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => store.top10SetTeam(t)}
-                  className={`px-3 py-1.5 text-xs font-extrabold border-2 border-xmas-ink ${
-                    state.top10.activeTeam === t
-                      ? t === 'A'
-                        ? 'bg-xmas-red text-white'
-                        : 'bg-xmas-green text-white'
-                      : 'bg-white text-xmas-ink'
-                  }`}
-                >
-                  {t === 'A' ? state.config.teamAName : state.config.teamBName}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={store.top10WrongTurn}
-                className="brutal-btn-red px-3 py-1.5 text-xs font-extrabold"
-              >
-                {STRINGS.btnWrong}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={store.top10WrongTurn}
+              className="brutal-btn-red px-3 py-1.5 text-xs font-extrabold"
+            >
+              {STRINGS.btnWrong}
+            </button>
           </div>
+
+          <TeamPicker
+            teams={teams}
+            activeId={state.top10.activeTeam}
+            onSelect={store.top10SetTeam}
+            compact
+          />
 
           <h3 className="text-xl font-extrabold text-xmas-ink">{list?.title}</h3>
 
@@ -518,25 +506,25 @@ export const HostGamePanel: React.FC = () => {
             {list?.items.map((label, idx) => {
               const rank = idx + 1;
               const pts = 11 - rank;
-              const owner = state.top10.claimedRanks[rank];
+              const ownerId = state.top10.claimedRanks[rank];
+              const ownerTeam = findTeam(teams, ownerId);
               return (
                 <button
                   key={rank}
                   type="button"
-                  disabled={Boolean(owner)}
+                  disabled={Boolean(ownerId)}
                   onClick={() => store.top10ClaimRank(rank)}
+                  style={ownerTeam ? { backgroundColor: ownerTeam.color } : undefined}
                   className={`p-3 border-2 border-xmas-ink text-right flex items-center justify-between gap-2 transition ${
-                    owner === 'A'
-                      ? 'bg-xmas-red text-white cursor-default'
-                      : owner === 'B'
-                        ? 'bg-xmas-green text-white cursor-default'
-                        : 'bg-white hover:bg-xmas-paper text-xmas-ink'
+                    ownerTeam
+                      ? 'text-white cursor-default'
+                      : 'bg-white hover:bg-xmas-paper text-xmas-ink'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
                       className={`w-7 h-7 border-2 border-xmas-ink font-extrabold text-xs flex items-center justify-center shrink-0 ${
-                        owner ? 'bg-white text-xmas-ink' : 'bg-xmas-red text-white'
+                        ownerTeam ? 'bg-white text-xmas-ink' : 'bg-xmas-red text-white'
                       }`}
                     >
                       {rank}
@@ -544,11 +532,7 @@ export const HostGamePanel: React.FC = () => {
                     <span className="font-extrabold text-sm truncate">{label}</span>
                   </div>
                   <span className="text-xs font-extrabold shrink-0">
-                    {owner
-                      ? owner === 'A'
-                        ? state.config.teamAName
-                        : state.config.teamBName
-                      : `+${pts}`}
+                    {ownerTeam ? ownerTeam.name : `+${pts}`}
                   </span>
                 </button>
               );
@@ -568,25 +552,12 @@ export const HostGamePanel: React.FC = () => {
       <div className="brutal-card overflow-hidden">
         <SegmentBanner id="speed" />
         <div className="p-6 space-y-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {(['A', 'B'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => store.speedSetTeam(t)}
-                  className={`px-4 py-2 text-sm font-extrabold border-2 border-xmas-ink ${
-                    state.speed.activeTeam === t
-                      ? t === 'A'
-                        ? 'bg-xmas-red text-white shadow-[2px_2px_0_#0B1F14]'
-                        : 'bg-xmas-green text-white shadow-[2px_2px_0_#0B1F14]'
-                      : 'bg-white text-xmas-ink'
-                  }`}
-                >
-                  {t === 'A' ? state.config.teamAName : state.config.teamBName}
-                </button>
-              ))}
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <TeamPicker
+              teams={teams}
+              activeId={state.speed.activeTeam}
+              onSelect={store.speedSetTeam}
+            />
             <span className="text-sm font-bold text-xmas-ink/75">
               سؤال <bdi>{state.speed.itemIndex + 1}</bdi> / <bdi>{data?.items.length ?? 0}</bdi>
             </span>
@@ -635,15 +606,10 @@ export const HostGamePanel: React.FC = () => {
 
   /* ==================== 7. BINGO ==================== */
   if (seg === 'bingo') {
-    const data = dataset.games.find((g) => g.id === 'bingo') as BingoGameData | undefined;
-    const cardA = data?.cards.find((c) => c.team === 'A');
-    const cardB = data?.cards.find((c) => c.team === 'B');
     const lastCall =
       state.bingo.drawnCalls.length > 0
         ? state.bingo.drawnCalls[state.bingo.drawnCalls.length - 1]
         : null;
-    const bingoA = hasBingoLine(state.bingo.markedA);
-    const bingoB = hasBingoLine(state.bingo.markedB);
 
     return (
       <div className="brutal-card overflow-hidden">
@@ -676,50 +642,55 @@ export const HostGamePanel: React.FC = () => {
           </div>
 
           <div className="grid md:grid-cols-2 gap-4">
-            {([
-              { team: 'A' as const, name: state.config.teamAName, card: cardA, marked: state.bingo.markedA, ready: bingoA },
-              { team: 'B' as const, name: state.config.teamBName, card: cardB, marked: state.bingo.markedB, ready: bingoB },
-            ]).map((entry) => (
-              <div
-                key={entry.team}
-                className="p-4 bg-xmas-paper border-2 border-xmas-ink space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-extrabold text-sm text-xmas-ink">{entry.name}</span>
-                  <button
-                    type="button"
-                    disabled={Boolean(state.bingo.winner)}
-                    onClick={() => store.bingoConfirmWinner(entry.team)}
-                    className={`px-3 py-1 text-xs font-extrabold border-2 border-xmas-ink ${
-                      entry.ready ? 'bg-xmas-gold text-xmas-ink' : 'bg-white text-xmas-ink'
-                    } disabled:opacity-40`}
-                  >
-                    تأكيد بينجو (+10)
-                  </button>
+            {teams.map((team) => {
+              const words = state.bingo.cards[team.id] ?? [];
+              const marked = state.bingo.marked[team.id] ?? [];
+              const ready = hasBingoLine(marked);
+              return (
+                <div
+                  key={team.id}
+                  className="p-4 bg-xmas-paper border-2 border-xmas-ink space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-sm text-xmas-ink flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-3 h-3 border border-xmas-ink shrink-0 inline-block"
+                        style={{ backgroundColor: team.color }}
+                      />
+                      <span className="truncate">{team.name}</span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={Boolean(state.bingo.winner)}
+                      onClick={() => store.bingoConfirmWinner(team.id)}
+                      className={`px-3 py-1 text-xs font-extrabold border-2 border-xmas-ink shrink-0 ${
+                        ready ? 'bg-xmas-gold text-xmas-ink' : 'bg-white text-xmas-ink'
+                      } disabled:opacity-40`}
+                    >
+                      تأكيد بينجو (+10)
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {words.map((word, idx) => {
+                      const isMarked = marked.includes(idx);
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => store.bingoToggleCell(team.id, idx)}
+                          style={isMarked ? { backgroundColor: team.color } : undefined}
+                          className={`h-14 text-xs font-extrabold px-1 border-2 border-xmas-ink transition ${
+                            isMarked ? 'text-white' : 'bg-white text-xmas-ink'
+                          }`}
+                        >
+                          {word}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {entry.card?.words.map((word, idx) => {
-                    const isMarked = entry.marked.includes(idx);
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => store.bingoToggleCell(entry.team, idx)}
-                        className={`h-14 text-xs font-extrabold px-1 border-2 border-xmas-ink transition ${
-                          isMarked
-                            ? entry.team === 'A'
-                              ? 'bg-xmas-red text-white'
-                              : 'bg-xmas-green text-white'
-                            : 'bg-white text-xmas-ink'
-                        }`}
-                      >
-                        {word}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
@@ -736,25 +707,13 @@ export const HostGamePanel: React.FC = () => {
       <div className="brutal-card overflow-hidden">
         <SegmentBanner id="xo" />
         <div className="p-6 space-y-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {(['A', 'B'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => store.xoSetTeam(t)}
-                  className={`px-4 py-2 text-sm font-extrabold border-2 border-xmas-ink ${
-                    state.xo.activeTeam === t
-                      ? t === 'A'
-                        ? 'bg-xmas-red text-white shadow-[2px_2px_0_#0B1F14]'
-                        : 'bg-xmas-green text-white shadow-[2px_2px_0_#0B1F14]'
-                      : 'bg-white text-xmas-ink'
-                  }`}
-                >
-                  {t === 'A' ? `${state.config.teamAName} (X)` : `${state.config.teamBName} (O)`}
-                </button>
-              ))}
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <TeamPicker
+              teams={teams}
+              activeId={state.xo.activeTeam}
+              onSelect={store.xoSetTeam}
+              showMarks
+            />
             <button
               type="button"
               onClick={store.xoResetGrid}
@@ -766,28 +725,32 @@ export const HostGamePanel: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-3 gap-3 max-w-sm mx-auto">
-            {state.xo.owners.map((owner, idx) => {
+            {state.xo.owners.map((ownerId, idx) => {
               const isSelected = selectedIdx === idx;
               const inWin = state.xo.winningLine?.includes(idx);
+              const ownerTeam = findTeam(teams, ownerId);
               return (
                 <button
                   key={idx}
                   type="button"
-                  disabled={owner !== null}
+                  disabled={ownerId !== null}
                   onClick={() => store.xoSelectCell(idx)}
+                  style={
+                    !inWin && ownerTeam
+                      ? { backgroundColor: ownerTeam.color }
+                      : undefined
+                  }
                   className={`h-20 border-2 border-xmas-ink shadow-[3px_3px_0_#0B1F14] text-2xl font-extrabold transition ${
                     inWin
                       ? 'bg-xmas-gold text-xmas-ink'
-                      : isSelected
-                        ? 'bg-xmas-red/20 text-xmas-red'
-                        : owner === 'A'
-                          ? 'bg-xmas-red text-white'
-                          : owner === 'B'
-                            ? 'bg-xmas-green text-white'
-                            : 'bg-white text-xmas-ink/45 hover:bg-xmas-paper'
+                      : ownerTeam
+                        ? 'text-white'
+                        : isSelected
+                          ? 'bg-xmas-red/20 text-xmas-red'
+                          : 'bg-white text-xmas-ink/45 hover:bg-xmas-paper'
                   }`}
                 >
-                  {owner === 'A' ? 'X' : owner === 'B' ? 'O' : idx + 1}
+                  {ownerTeam ? xoMark(teams, ownerTeam.id) : idx + 1}
                 </button>
               );
             })}
@@ -835,7 +798,9 @@ export const HostGamePanel: React.FC = () => {
                   onClick={() => store.xoJudge(false)}
                   className="brutal-btn-red py-3 font-extrabold"
                 >
-                  {STRINGS.btnWrong} (للخصم)
+                  {teams.length === 2
+                    ? `${STRINGS.btnWrong} (للخصم)`
+                    : `${STRINGS.btnWrong} (الخانة تفضل فاضية)`}
                 </button>
               </div>
             </div>
@@ -885,40 +850,47 @@ export const HostGamePanel: React.FC = () => {
         </div>
 
         <div className="grid md:grid-cols-2 gap-4">
-          {([
-            { team: 'A' as const, name: state.config.teamAName, value: state.call.guessA, locked: state.call.guessALocked },
-            { team: 'B' as const, name: state.config.teamBName, value: state.call.guessB, locked: state.call.guessBLocked },
-          ]).map((g) => (
-            <div key={g.team} className="p-4 bg-xmas-paper border-2 border-xmas-ink space-y-2.5">
-              <label className="block text-sm font-extrabold text-xmas-ink">تخمين {g.name}</label>
-              <input
-                type={state.call.guessesShown ? 'text' : 'password'}
-                value={g.value}
-                disabled={g.locked}
-                onChange={(e) => store.callSetGuess(g.team, e.target.value)}
-                placeholder="اكتب التخمين هنا..."
-                className="brutal-input w-full px-3 py-2 text-sm font-bold"
-              />
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  disabled={g.locked || !g.value.trim()}
-                  onClick={() => store.callLockGuess(g.team)}
-                  className="brutal-btn-white px-3 py-1.5 disabled:opacity-40 text-xs font-extrabold"
-                >
-                  {g.locked ? 'متقفل' : 'قفل التخمين'}
-                </button>
-                <button
-                  type="button"
-                  disabled={Boolean(state.call.winner)}
-                  onClick={() => store.callAwardWinner(g.team)}
-                  className="brutal-btn-green px-3 py-1.5 disabled:opacity-40 text-xs font-extrabold"
-                >
-                  الأقرب (+10)
-                </button>
+          {teams.map((team) => {
+            const value = state.call.guesses[team.id] ?? '';
+            const locked = Boolean(state.call.locked[team.id]);
+            return (
+              <div key={team.id} className="p-4 bg-xmas-paper border-2 border-xmas-ink space-y-2.5">
+                <label className="flex items-center gap-2 text-sm font-extrabold text-xmas-ink">
+                  <span
+                    className="w-3 h-3 border border-xmas-ink inline-block shrink-0"
+                    style={{ backgroundColor: team.color }}
+                  />
+                  <span>تخمين {team.name}</span>
+                </label>
+                <input
+                  type={state.call.guessesShown ? 'text' : 'password'}
+                  value={value}
+                  disabled={locked}
+                  onChange={(e) => store.callSetGuess(team.id, e.target.value)}
+                  placeholder="اكتب التخمين هنا..."
+                  className="brutal-input w-full px-3 py-2 text-sm font-bold"
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={locked || !value.trim()}
+                    onClick={() => store.callLockGuess(team.id)}
+                    className="brutal-btn-white px-3 py-1.5 disabled:opacity-40 text-xs font-extrabold"
+                  >
+                    {locked ? 'متقفل' : 'قفل التخمين'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(state.call.winner)}
+                    onClick={() => store.callAwardWinner(team.id)}
+                    className="brutal-btn-green px-3 py-1.5 disabled:opacity-40 text-xs font-extrabold"
+                  >
+                    الأقرب (+10)
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <button

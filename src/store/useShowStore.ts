@@ -14,10 +14,14 @@ import {
   CALL_WIN_POINTS,
   canClaimTop10Rank,
   CHARADES_POINTS_PER_SCENE,
-  otherTeam,
   PASSWORD_POINTS_PER_WORD,
   SPEED_POINTS_PER_CORRECT,
 } from '../logic/scoring';
+import {
+  colorForIndex,
+  generateBingoCards,
+  nextTeamId,
+} from '../logic/teams';
 import { buildPublicScreenPayload, publishScreenPayload } from '../logic/sync';
 import type {
   BankGameData,
@@ -32,6 +36,7 @@ import type {
   ShowConfig,
   ShowRuntimeState,
   SpeedGameData,
+  Team,
   TeamId,
   Top10GameData,
   WhoAmIGameData,
@@ -64,6 +69,13 @@ function makeLogId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function defaultTeams(): Team[] {
+  return [
+    { id: 't1', name: STRINGS.teamA, color: colorForIndex(0) },
+    { id: 't2', name: STRINGS.teamB, color: colorForIndex(1) },
+  ];
+}
+
 function defaultSegmentStates(): Record<GameId, SegmentState> {
   return {
     bank: 'not_played',
@@ -78,26 +90,42 @@ function defaultSegmentStates(): Record<GameId, SegmentState> {
   };
 }
 
+function makeTeamRecord<T>(teamIds: TeamId[], factory: () => T): Record<TeamId, T> {
+  const rec: Record<TeamId, T> = {};
+  for (const id of teamIds) {
+    rec[id] = factory();
+  }
+  return rec;
+}
+
 function createInitialRuntimeState(
   dataset: QuestionsDataset,
   configOverride?: Partial<ShowConfig>,
 ): ShowRuntimeState {
   const bingoData = dataset.games.find((g) => g.id === 'bingo') as BingoGameData | undefined;
+  const teams =
+    configOverride?.teams && configOverride.teams.length > 0
+      ? configOverride.teams.map((t) => ({ ...t }))
+      : defaultTeams();
+  const teamIds = teams.map((t) => t.id);
+  const firstTeam = teamIds[0];
+
   const config: ShowConfig = {
-    teamAName: configOverride?.teamAName ?? STRINGS.teamA,
-    teamBName: configOverride?.teamBName ?? STRINGS.teamB,
+    teams,
     enabledSegments: configOverride?.enabledSegments ?? [...ALL_GAME_IDS],
     targetPoints: configOverride?.targetPoints ?? dataset.meta.targetPoints ?? 100,
     defaultTimerSeconds: configOverride?.defaultTimerSeconds ?? 60,
     christmasMode: configOverride?.christmasMode ?? true,
   };
 
+  const calls = bingoData?.calls ?? [];
+
   return {
     config,
     segmentOrder: [...config.enabledSegments],
     segmentStates: defaultSegmentStates(),
     currentSegment: config.enabledSegments[0] ?? null,
-    scores: { A: 0, B: 0 },
+    scores: makeTeamRecord(teamIds, () => 0),
     scoreLog: [],
     timer: {
       duration: config.defaultTimerSeconds,
@@ -108,7 +136,7 @@ function createInitialRuntimeState(
     bank: {
       roundIndex: 0,
       questionIndex: 0,
-      activeTeam: 'A',
+      activeTeam: firstTeam,
       vault: 0,
       awaitingDecision: false,
       bankedFlash: false,
@@ -122,32 +150,32 @@ function createInitialRuntimeState(
     },
     password: {
       itemIndex: 0,
-      activeTeam: 'A',
+      activeTeam: firstTeam,
       cardVisibleToHost: true,
     },
     charades: {
       itemIndex: 0,
-      activeTeam: 'A',
+      activeTeam: firstTeam,
     },
     top10: {
       listIndex: 0,
-      activeTeam: 'A',
+      activeTeam: firstTeam,
       claimedRanks: {},
     },
     speed: {
       itemIndex: 0,
-      activeTeam: 'A',
+      activeTeam: firstTeam,
       revealed: false,
     },
     bingo: {
-      deck: shuffleArray(bingoData?.calls ?? []),
+      deck: shuffleArray(calls),
       drawnCalls: [],
-      markedA: [],
-      markedB: [],
+      cards: generateBingoCards(teamIds, calls, shuffleArray),
+      marked: makeTeamRecord(teamIds, () => [] as number[]),
       winner: null,
     },
     xo: {
-      activeTeam: 'A',
+      activeTeam: firstTeam,
       selectedCell: null,
       owners: Array(9).fill(null) as (TeamId | null)[],
       revealed: false,
@@ -156,15 +184,103 @@ function createInitialRuntimeState(
     },
     call: {
       itemIndex: 0,
-      guessA: '',
-      guessB: '',
-      guessALocked: false,
-      guessBLocked: false,
+      guesses: makeTeamRecord(teamIds, () => ''),
+      locked: makeTeamRecord(teamIds, () => false),
       guessesShown: false,
       answerRevealed: false,
       winner: null,
     },
     updatedAt: Date.now(),
+  };
+}
+
+function reconcileTeams(
+  prev: ShowRuntimeState,
+  teams: Team[],
+  dataset: QuestionsDataset,
+): ShowRuntimeState {
+  const teamIds = teams.map((t) => t.id);
+  const validSet = new Set(teamIds);
+  const fallbackTeam = teamIds[0];
+
+  const fixTeam = (id: TeamId): TeamId => (validSet.has(id) ? id : fallbackTeam);
+
+  const scores: Record<TeamId, number> = {};
+  for (const id of teamIds) {
+    scores[id] = prev.scores[id] ?? 0;
+  }
+
+  const bingoData = dataset.games.find((g) => g.id === 'bingo') as BingoGameData | undefined;
+  const calls = bingoData?.calls ?? [];
+  const newIds = teamIds.filter((id) => !prev.bingo.cards[id]);
+  const generated = newIds.length > 0 ? generateBingoCards(newIds, calls, shuffleArray) : {};
+
+  const bingoCards: Record<TeamId, string[]> = {};
+  const bingoMarked: Record<TeamId, number[]> = {};
+  for (const id of teamIds) {
+    bingoCards[id] = prev.bingo.cards[id] ?? generated[id] ?? [];
+    bingoMarked[id] = prev.bingo.marked[id] ?? [];
+  }
+
+  const callGuesses: Record<TeamId, string> = {};
+  const callLocked: Record<TeamId, boolean> = {};
+  for (const id of teamIds) {
+    callGuesses[id] = prev.call.guesses[id] ?? '';
+    callLocked[id] = prev.call.locked[id] ?? false;
+  }
+
+  const claimedRanks: Record<number, TeamId> = {};
+  for (const [rankStr, ownerId] of Object.entries(prev.top10.claimedRanks)) {
+    if (validSet.has(ownerId)) {
+      claimedRanks[Number(rankStr)] = ownerId;
+    }
+  }
+
+  const xoOwners = prev.xo.owners.map((owner) =>
+    owner && validSet.has(owner) ? owner : null,
+  );
+
+  return {
+    ...prev,
+    scores,
+    bank: {
+      ...prev.bank,
+      activeTeam: fixTeam(prev.bank.activeTeam),
+    },
+    password: {
+      ...prev.password,
+      activeTeam: fixTeam(prev.password.activeTeam),
+    },
+    charades: {
+      ...prev.charades,
+      activeTeam: fixTeam(prev.charades.activeTeam),
+    },
+    top10: {
+      ...prev.top10,
+      activeTeam: fixTeam(prev.top10.activeTeam),
+      claimedRanks,
+    },
+    speed: {
+      ...prev.speed,
+      activeTeam: fixTeam(prev.speed.activeTeam),
+    },
+    bingo: {
+      ...prev.bingo,
+      cards: bingoCards,
+      marked: bingoMarked,
+      winner: prev.bingo.winner && validSet.has(prev.bingo.winner) ? prev.bingo.winner : null,
+    },
+    xo: {
+      ...prev.xo,
+      activeTeam: fixTeam(prev.xo.activeTeam),
+      owners: xoOwners,
+    },
+    call: {
+      ...prev.call,
+      guesses: callGuesses,
+      locked: callLocked,
+      winner: prev.call.winner && validSet.has(prev.call.winner) ? prev.call.winner : null,
+    },
   };
 }
 
@@ -309,7 +425,7 @@ export const useShowStore = create<ShowStore>()(
         return {
           scores: {
             ...prev.scores,
-            [team]: prev.scores[team] + delta,
+            [team]: (prev.scores[team] ?? 0) + delta,
           },
           scoreLog: [...prev.scoreLog, entry],
         };
@@ -326,17 +442,21 @@ export const useShowStore = create<ShowStore>()(
         },
 
         updateConfig: (partial) => {
-          commit((prev) => {
+          commit((prev, dataset) => {
             const nextConfig: ShowConfig = { ...prev.config, ...partial };
             const nextOrder =
               partial.enabledSegments !== undefined
                 ? [...partial.enabledSegments]
                 : prev.segmentOrder;
-            return {
+            let next: ShowRuntimeState = {
               ...prev,
               config: nextConfig,
               segmentOrder: nextOrder,
             };
+            if (partial.teams !== undefined && partial.teams.length > 0) {
+              next = reconcileTeams(next, partial.teams, dataset);
+            }
+            return next;
           }, false);
         },
 
@@ -373,10 +493,6 @@ export const useShowStore = create<ShowStore>()(
         selectSegment: (id) => {
           commit((prev, dataset) => {
             const nextStates = { ...prev.segmentStates };
-            if (prev.currentSegment && nextStates[prev.currentSegment] === 'running' && prev.currentSegment !== id) {
-              // Keep running segment marked done if switching away, or leave as running?
-              // Leaving it as running if incomplete lets host return; host can click Next Segment to mark done.
-            }
             if (id && nextStates[id] === 'not_played') {
               nextStates[id] = 'running';
             }
@@ -663,12 +779,13 @@ export const useShowStore = create<ShowStore>()(
             const bankData = dataset.games.find((g) => g.id === 'bank') as BankGameData | undefined;
             const totalRounds = bankData?.rounds.length ?? 1;
             const nextRound = (prev.bank.roundIndex + 1) % totalRounds;
+            const order = prev.config.teams.map((t) => t.id);
             return {
               ...prev,
               bank: {
                 roundIndex: nextRound,
                 questionIndex: 0,
-                activeTeam: otherTeam(prev.bank.activeTeam),
+                activeTeam: nextTeamId(order, prev.bank.activeTeam),
                 vault: 0,
                 awaitingDecision: false,
                 bankedFlash: false,
@@ -856,6 +973,7 @@ export const useShowStore = create<ShowStore>()(
             const data = dataset.games.find((g) => g.id === 'top10') as Top10GameData | undefined;
             const list = data?.lists[prev.top10.listIndex];
             const label = list?.items[rank - 1] ?? `المركز ${rank}`;
+            const order = prev.config.teams.map((t) => t.id);
             const { scores, scoreLog } = appendScore(
               prev,
               'top10',
@@ -873,20 +991,23 @@ export const useShowStore = create<ShowStore>()(
                   ...prev.top10.claimedRanks,
                   [rank]: team,
                 },
-                activeTeam: otherTeam(team),
+                activeTeam: nextTeamId(order, team),
               },
             };
           });
         },
 
         top10WrongTurn: () => {
-          commit((prev) => ({
-            ...prev,
-            top10: {
-              ...prev.top10,
-              activeTeam: otherTeam(prev.top10.activeTeam),
-            },
-          }));
+          commit((prev) => {
+            const order = prev.config.teams.map((t) => t.id);
+            return {
+              ...prev,
+              top10: {
+                ...prev.top10,
+                activeTeam: nextTeamId(order, prev.top10.activeTeam),
+              },
+            };
+          });
         },
 
         top10SelectList: (listIndex) => {
@@ -977,8 +1098,7 @@ export const useShowStore = create<ShowStore>()(
 
         bingoToggleCell: (team, cellIndex) => {
           commit((prev) => {
-            const key = team === 'A' ? 'markedA' : 'markedB';
-            const list = prev.bingo[key];
+            const list = prev.bingo.marked[team] ?? [];
             const nextList = list.includes(cellIndex)
               ? list.filter((i) => i !== cellIndex)
               : [...list, cellIndex];
@@ -986,7 +1106,10 @@ export const useShowStore = create<ShowStore>()(
               ...prev,
               bingo: {
                 ...prev.bingo,
-                [key]: nextList,
+                marked: {
+                  ...prev.bingo.marked,
+                  [team]: nextList,
+                },
               },
             };
           });
@@ -1017,13 +1140,15 @@ export const useShowStore = create<ShowStore>()(
         bingoResetBoard: () => {
           commit((prev, dataset) => {
             const data = dataset.games.find((g) => g.id === 'bingo') as BingoGameData | undefined;
+            const calls = data?.calls ?? [];
+            const teamIds = prev.config.teams.map((t) => t.id);
             return {
               ...prev,
               bingo: {
-                deck: shuffleArray(data?.calls ?? []),
+                deck: shuffleArray(calls),
                 drawnCalls: [],
-                markedA: [],
-                markedB: [],
+                cards: generateBingoCards(teamIds, calls, shuffleArray),
+                marked: makeTeamRecord(teamIds, () => [] as number[]),
                 winner: null,
               },
             };
@@ -1061,18 +1186,20 @@ export const useShowStore = create<ShowStore>()(
           commit((prev) => {
             const idx = prev.xo.selectedCell;
             if (idx === null || prev.xo.owners[idx] !== null) return prev;
+            const teamOrder = prev.config.teams.map((t) => t.id);
             const move = applyXOMove(
               prev.xo.owners,
               idx,
               prev.xo.activeTeam,
               isCorrect,
               prev.xo.bonusAwarded,
+              teamOrder,
             );
 
             let scores = { ...prev.scores };
             let scoreLog = [...prev.scoreLog];
 
-            if (move.cellPoints > 0) {
+            if (move.cellOwner !== null && move.cellPoints > 0) {
               const res = appendScore(
                 { ...prev, scores, scoreLog },
                 'xo',
@@ -1116,7 +1243,7 @@ export const useShowStore = create<ShowStore>()(
           commit((prev) => ({
             ...prev,
             xo: {
-              activeTeam: 'A',
+              activeTeam: prev.config.teams[0].id,
               selectedCell: null,
               owners: Array(9).fill(null) as (TeamId | null)[],
               revealed: false,
@@ -1134,7 +1261,10 @@ export const useShowStore = create<ShowStore>()(
               ...prev,
               call: {
                 ...prev.call,
-                [team === 'A' ? 'guessA' : 'guessB']: value,
+                guesses: {
+                  ...prev.call.guesses,
+                  [team]: value,
+                },
               },
             }),
             false,
@@ -1146,7 +1276,10 @@ export const useShowStore = create<ShowStore>()(
             ...prev,
             call: {
               ...prev.call,
-              [team === 'A' ? 'guessALocked' : 'guessBLocked']: true,
+              locked: {
+                ...prev.call.locked,
+                [team]: true,
+              },
             },
           }));
         },
@@ -1200,14 +1333,13 @@ export const useShowStore = create<ShowStore>()(
           commit((prev, dataset) => {
             const data = dataset.games.find((g) => g.id === 'call') as CallGameData | undefined;
             const len = data?.items.length ?? 1;
+            const teamIds = prev.config.teams.map((t) => t.id);
             return {
               ...prev,
               call: {
                 itemIndex: (prev.call.itemIndex + 1) % len,
-                guessA: '',
-                guessB: '',
-                guessALocked: false,
-                guessBLocked: false,
+                guesses: makeTeamRecord(teamIds, () => ''),
+                locked: makeTeamRecord(teamIds, () => false),
                 guessesShown: false,
                 answerRevealed: false,
                 winner: null,
@@ -1232,7 +1364,7 @@ export const useShowStore = create<ShowStore>()(
       };
     },
     {
-      name: 'khoros-abanoub-show-store-v3',
+      name: 'khoros-abanoub-show-store-v4',
       partialize: (store) => ({
         dataset: store.dataset,
         state: store.state,
