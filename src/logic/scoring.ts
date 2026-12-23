@@ -2,7 +2,7 @@ import type { TeamId } from '../types/game';
 import { nextTeamId } from './teams';
 
 export const BANK_POINTS_PER_QUESTION = 2;
-export const BANK_MAX_QUESTIONS_PER_ROUND = 4;
+export const BANK_MAX_QUESTIONS_PER_ROUND = 11;
 export const PASSWORD_POINTS_PER_WORD = 2;
 export const CHARADES_POINTS_PER_SCENE = 2;
 export const SPEED_POINTS_PER_CORRECT = 1;

@@ -86,7 +86,7 @@ export function buildPublicScreenPayload(
           activeTeam: state.bank.activeTeam,
           roundIndex: state.bank.roundIndex,
           questionNumber: state.bank.questionIndex + 1,
-          totalInRound: round?.questions.length ?? 4,
+          totalInRound: round?.questions.length ?? 11,
           questionText: question?.q ?? '',
           vault: state.bank.vault,
           awaitingDecision: state.bank.awaitingDecision,

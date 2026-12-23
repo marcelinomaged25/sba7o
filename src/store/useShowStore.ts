@@ -1364,7 +1364,7 @@ export const useShowStore = create<ShowStore>()(
       };
     },
     {
-      name: 'khoros-abanoub-show-store-v7',
+      name: 'khoros-abanoub-show-store-v8',
       partialize: (store) => ({
         dataset: store.dataset,
         state: store.state,
